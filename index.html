@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>KOF-Style 1v1 Fighter (No IP, Original Demo)</title>
+  <style>
+    :root{
+      --bg1:#0b1020; --bg2:#141a33; --ui:#e4e8ff; --hp1:#26d07c; --hp2:#ff5a75; --stamina:#ffd166;
+      --accent:#8ab4ff; --danger:#ff3b30;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;}
+    body{
+      margin:0; font-family:system-ui, -apple-system, Segoe UI, Roboto, Noto Sans KR, Arial, Apple Color Emoji, Noto Color Emoji, sans-serif;
+      background: radial-gradient(1200px 600px at 50% 110%, var(--bg2), var(--bg1));
+      color:var(--ui);
+      display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:10px;
+    }
+    header{width:100%; max-width:1024px; padding:10px 16px; display:flex; gap:12px; align-items:center; justify-content:space-between}
+    header h1{font-size:16px; margin:0; font-weight:700; letter-spacing:0.2px}
+    header .btns{display:flex; gap:8px; flex-wrap:wrap}
+    button{background:#1f274a; border:1px solid #303b6b; color:var(--ui); padding:8px 12px; border-radius:12px; cursor:pointer; font-weight:600}
+    button:hover{filter:brightness(1.1)}
+    button:active{transform:translateY(1px)}
+    .wrap{width:100%; max-width:1024px; aspect-ratio:16/9; position:relative;}
+    canvas{width:100%; height:100%; border-radius:16px; box-shadow:0 18px 80px rgba(0,0,0,0.35); background:linear-gradient(#061326,#0b1836 60%, #15223e)}
+
+    /* HUD */
+    .hud{position:absolute; inset:0; pointer-events:none; padding:14px}
+    .bars{display:flex; gap:14px; align-items:center}
+    .bar{height:16px; background:#2a355f; border:1px solid #435092; border-radius:10px; overflow:hidden; min-width:240px; flex:1}
+    .hp{height:100%; background:linear-gradient(90deg, var(--hp1), #38e09a); width:100%; transition:width .15s}
+    .hp.p2{background:linear-gradient(90deg, var(--hp2), #ff8798)}
+    .stamina{height:8px; margin-top:6px; background:#283257; border-radius:8px; overflow:hidden; border:1px solid #39457c}
+    .stamina > div{height:100%; background:linear-gradient(90deg, var(--stamina), #ffe89a)}
+    .names{display:flex; justify-content:space-between; margin-top:4px; font-weight:700; letter-spacing:.3px}
+    .timer{position:absolute; left:50%; top:12px; transform:translateX(-50%); font-weight:800; font-size:22px; text-shadow:0 2px 0 #000}
+    .round{position:absolute; left:50%; top:40px; transform:translateX(-50%); font-size:12px; opacity:.8}
+
+    /* Mobile controls */
+    .mobile{position:absolute; inset:0; pointer-events:none}
+    .pad{position:absolute; bottom:12px; left:12px; width:min(36vw,210px); height:min(36vw,210px); pointer-events:auto}
+    .btn{position:absolute; width:64px; height:64px; border-radius:50%; background:#1f284f88; border:2px solid #5f6fb8; backdrop-filter: blur(4px); display:grid; place-items:center; user-select:none; touch-action:manipulation}
+    .btn:active{transform:scale(0.98)}
+    .dpad{position:absolute; inset:0}
+    .bA{right:20px; bottom:34px}
+    .bB{right:90px; bottom:74px}
+    .bC{right:160px; bottom:114px}
+    .bBlock{right:230px; bottom:154px}
+    .label{font-size:12px; opacity:.9}
+
+    .tip{font-size:12px; opacity:.8; text-align:center}
+    footer{opacity:.7; font-size:12px; padding-bottom:8px}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>오리지널 1:1 격투 데모 (KOF 스타일, 웹/모바일)</h1>
+    <div class="btns">
+      <button id="startBtn">시작/일시정지 (P)</button>
+      <button id="resetBtn">리셋 (R)</button>
+      <button id="aiBtn">AI on/off (T)</button>
+      <button id="slowBtn">슬로우모션 (L)</button>
+      <button id="hitboxBtn">히트박스 보기 (H)</button>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <canvas id="game" width="1280" height="720" aria-label="fighting game canvas"></canvas>
+
+    <div class="hud" aria-hidden="true">
+      <div class="bars">
+        <div style="flex:1">
+          <div class="bar"><div id="hp1" class="hp"></div></div>
+          <div class="stamina"><div id="st1" style="width:100%"></div></div>
+          <div class="names"><span id="n1">PLAYER</span><span id="s1">0</span></div>
+        </div>
+        <div class="timer"><span id="timer">60</span></div>
+        <div class="round">ROUND <span id="round">1</span> / 3</div>
+        <div style="flex:1; text-align:right">
+          <div class="bar"><div id="hp2" class="hp p2"></div></div>
+          <div class="stamina"><div id="st2" style="width:100%"></div></div>
+          <div class="names"><span id="s2">0</span><span id="n2">CPU</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mobile Controls -->
+    <div class="mobile" id="mobile">
+      <div class="pad">
+        <div class="btn dpad" data-key="ArrowLeft" style="left:0; top:50%; transform:translateY(-50%); width:64px; height:64px">◀</div>
+        <div class="btn dpad" data-key="ArrowRight" style="left:84px; top:50%; transform:translateY(-50%); width:64px; height:64px">▶</div>
+        <div class="btn dpad" data-key="ArrowUp" style="left:42px; top:6px; width:64px; height:64px">▲</div>
+        <div class="btn dpad" data-key="ArrowDown" style="left:42px; bottom:6px; width:64px; height:64px">▼</div>
+      </div>
+      <div class="btn bA" data-key="KeyJ"><div class="label">약</div></div>
+      <div class="btn bB" data-key="KeyK"><div class="label">강</div></div>
+      <div class="btn bC" data-key="KeyU"><div class="label">점프</div></div>
+      <div class="btn bBlock" data-key="KeyI"><div class="label">가드</div></div>
+    </div>
+  </div>
+
+  <div class="tip">PC: ← → 이동, ↑ 점프, ↓ 웅크리기, J 약공격, K 강공격, I 가드, P 일시정지, R 리셋, H 히트박스, T AI 토글, L 슬로우모션<br/>모바일: 화면 우측 버튼 사용</div>
+  <footer>ⓒ Original demo. No third‑party IP, art, or audio is used. Extend freely.</footer>
+
+  <script>
+  // ===== Utility =====
+  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+  const lerp=(a,b,t)=>a+(b-a)*t;
+  const rand=(a,b)=>a+Math.random()*(b-a);
+
+  // ===== Audio (tiny, no assets) =====
+  const audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+  function beep(freq=440, time=0.05, gain=0.03){
+    const o=audioCtx.createOscillator(); const g=audioCtx.createGain();
+    o.frequency.value=freq; o.type='square'; g.gain.value=gain;
+    o.connect(g).connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime+time);
+  }
+
+  // ===== Input =====
+  const keys={};
+  addEventListener('keydown',e=>{keys[e.code]=true; if(e.code==='Space') e.preventDefault()});
+  addEventListener('keyup',e=>{keys[e.code]=false});
+
+  // Mobile -> map touch to key on/off
+  function bindMobile(){
+    const mobile=document.getElementById('mobile');
+    const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints>0;
+    mobile.style.display = isTouch? 'block':'none';
+    if(!isTouch) return;
+    mobile.querySelectorAll('.btn').forEach(btn=>{
+      const code=btn.getAttribute('data-key');
+      const on = ()=>{ keys[code]=true; };
+      const off= ()=>{ keys[code]=false; };
+      btn.addEventListener('touchstart', e=>{e.preventDefault(); on();}, {passive:false});
+      btn.addEventListener('touchend',   e=>{e.preventDefault(); off();}, {passive:false});
+      btn.addEventListener('touchcancel',off);
+      btn.addEventListener('mousedown', on);
+      btn.addEventListener('mouseup', off);
+      btn.addEventListener('mouseleave', off);
+    });
+  }
+
+  // ===== Game Core =====
+  const canvas=document.getElementById('game');
+  const ctx=canvas.getContext('2d');
+  const W=canvas.width, H=canvas.height;
+  const GROUND_Y = H-120;
+  const GRAVITY = 2000; // px/s^2
+  const FRICTION = 0.85;
+
+  let showHitboxes=false;
+  let slowmo=false;
+
+  const game={
+    round:1, maxRounds:3,
+    timer:60,
+    paused:false,
+    last:performance.now(),
+    aiEnabled:true,
+    winner:null
+  }
+
+  const ui={
+    hp1:document.getElementById('hp1'), hp2:document.getElementById('hp2'),
+    st1:document.getElementById('st1'), st2:document.getElementById('st2'),
+    timer:document.getElementById('timer'), round:document.getElementById('round'),
+    s1:document.getElementById('s1'), s2:document.getElementById('s2')
+  }
+
+  class Fighter{
+    constructor({x,flip=false,name='F', color='#79a6ff'}){
+      this.name=name; this.x=x; this.y=GROUND_Y; this.vx=0; this.vy=0; this.flip=flip; this.color=color;
+      this.w=56; this.h=110; // body box
+      this.state='idle'; this.frame=0; this.facing=flip?-1:1; this.onGround=true;
+      this.maxHP=100; this.hp=100; this.stamina=100; this.score=0;
+      this.attack=null; // {type:'light'|'heavy', t:0, dur, hit:bool, box:{x,y,w,h}, dmg, push}
+      this.blocking=false; this.crouch=false; this.hitlag=0; this.invul=0; this.combo=0; this.lastHitTime=0;
+    }
+    get hurtbox(){
+      return {x:this.x- this.w/2, y:this.y- this.h, w:this.w, h:this.h};
+    }
+    centerX(){return this.x}
+    update(dt, input){
+      if(this.hitlag>0){ this.hitlag-=dt; return; }
+      // regen stamina
+      this.stamina = clamp(this.stamina + 15*dt, 0, 100);
+
+      // gravity
+      if(!this.onGround){ this.vy += GRAVITY*dt; }
+      // input
+      if(input){
+        const speed = 520*(this.crouch?0.65:1);
+        if(input.left) this.vx = lerp(this.vx, -speed, 0.5);
+        else if(input.right) this.vx = lerp(this.vx, speed, 0.5);
+        else this.vx *= FRICTION;
+
+        if(input.up && this.onGround && this.stamina>8){ this.vy=-900; this.onGround=false; this.stamina-=8; beep(660,0.05,0.02); }
+        this.crouch = !!input.down && this.onGround;
+        this.blocking = !!input.block && !this.crouch;
+
+        if(input.light) this.tryAttack('light');
+        if(input.heavy) this.tryAttack('heavy');
+      }
+
+      // motion
+      this.x += this.vx*dt; this.y += this.vy*dt;
+      if(this.y>=GROUND_Y){ this.y=GROUND_Y; this.vy=0; this.onGround=true; }
+      this.x = clamp(this.x, 60, W-60);
+
+      // states
+      if(this.attack){
+        this.attack.t += dt;
+        if(this.attack.t>=this.attack.dur){ this.attack=null; this.state='idle'; }
+      }
+      else if(!this.onGround) this.state='jump';
+      else if(Math.abs(this.vx)>60) this.state='run';
+      else if(this.crouch) this.state='crouch';
+      else this.state='idle';
+
+      // face opponent by x
+      this.facing = (this===p1) ? (this.x<p2.x?1:-1) : (this.x<p1.x?1:-1);
+      this.flip = this.facing<0;
+    }
+    tryAttack(kind){
+      if(this.attack || this.stamina<(kind==='light'?6:16)) return;
+      const dur = kind==='light'? 0.20 : 0.36;
+      const reach = kind==='light'? 54 : 80;
+      const dmg = kind==='light'? 6 : 14;
+      const push = kind==='light'? 280 : 520;
+      const wy = this.crouch? -40 : -70;
+      this.attack={ type:kind, t:0, dur, hit:false, box:()=>({
+        x: this.x + this.facing* (this.w/2) + this.facing* (reach*0.5) - (reach/2),
+        y: this.y + wy, w: reach, h: 26
+      }), dmg, push };
+      this.stamina -= (kind==='light'?6:16);
+      this.state = kind;
+      beep(kind==='light'?520:320, 0.05, 0.02);
+    }
+    receiveHit(from, dmg, push, isHeavy){
+      if(this.invul>0) return false;
+      if(this.blocking && from.facing!==this.facing){ // correct block direction
+        // chip damage
+        dmg = Math.ceil(dmg*0.2);
+        this.hp = clamp(this.hp - dmg, 0, this.maxHP);
+        this.stamina = clamp(this.stamina - 8, 0, 100);
+        this.hitlag = 0.05; this.state='block';
+        beep(180,0.03,0.015);
+        return false;
+      } else {
+        this.hp = clamp(this.hp - dmg, 0, this.maxHP);
+        this.vx = from.facing*push; this.vy = -120*(isHeavy?1.4:1.0);
+        this.onGround=false; this.state='hit'; this.hitlag = isHeavy?0.09:0.06; this.invul=0.05;
+        this.combo += 1; this.lastHitTime = performance.now();
+        beep(120,0.06,0.03);
+        return true;
+      }
+    }
+    draw(ctx){
+      // shadow
+      ctx.fillStyle='rgba(0,0,0,0.35)';
+      ctx.beginPath(); ctx.ellipse(this.x, GROUND_Y+6, 34, 10, 0, 0, Math.PI*2); ctx.fill();
+
+      // body (simple stylized)
+      const bx=this.x, by=this.y;
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.scale(this.flip?-1:1, 1);
+
+      // torso
+      ctx.fillStyle=this.color;
+      ctx.fillRect(-this.w/2, -this.h, this.w, this.h);
+      // head
+      ctx.fillStyle='#f4f6ff';
+      ctx.beginPath(); ctx.arc(0,-this.h-16, 16, 0, Math.PI*2); ctx.fill();
+      // arms (attack windup)
+      const armLen=32;
+      let ax = 16, ay=-this.h+30;
+      if(this.state==='light' || this.state==='heavy') ax += 12;
+      ctx.fillStyle='#b7c7ff';
+      ctx.fillRect(8, ay, armLen, 10);
+      ctx.fillRect(-8-armLen, ay, armLen, 10);
+
+      // belt stripe
+      ctx.fillStyle='#0d1530';
+      ctx.fillRect(-this.w/2, -46, this.w, 6);
+
+      // attack box
+      if(this.attack){
+        const b=this.attack.box();
+        if(showHitboxes){
+          ctx.strokeStyle='rgba(255,220,90,0.9)'; ctx.lineWidth=2;
+          ctx.strokeRect(b.x-bx, b.y-by, b.w, b.h);
+        }
+      }
+
+      // hurtbox
+      if(showHitboxes){
+        ctx.strokeStyle='rgba(120,200,255,0.9)'; ctx.lineWidth=2;
+        ctx.strokeRect(-this.w/2, -this.h, this.w, this.h);
+      }
+
+      ctx.restore();
+    }
+  }
+
+  // Create players
+  const p1=new Fighter({x:W*0.3, flip:false, name:'PLAYER', color:'#6ec1ff'});
+  const p2=new Fighter({x:W*0.7, flip:true, name:'CPU', color:'#ff8aa3'});
+
+  // ===== Simple AI =====
+  const ai={cool:0}
+  function think(dt){
+    if(!game.aiEnabled) return {left:false,right:false,up:false,down:false,light:false,heavy:false,block:false};
+    ai.cool-=dt; const input={};
+    // keep distance ~120px
+    const dx=p1.x-p2.x; const dist=Math.abs(dx);
+    input.right = dx>0 && dist>120; input.left = dx<0 && dist>120;
+    input.block = dist<90 && Math.random()<0.3; // sometimes block when close
+    if(dist<140 && ai.cool<=0){
+      // 60% light, 40% heavy
+      if(Math.random()<0.6) input.light=true; else input.heavy=true;
+      ai.cool= rand(0.25,0.8);
+    }
+    // jump over player occasionally
+    if(dist<70 && Math.random()<0.02) input.up=true;
+    return input;
+  }
+
+  // ===== Collision & Combat =====
+  function rectsOverlap(a,b){ return a.x<b.x+b.w && a.x+a.w>b.x && a.y<b.y+b.h && a.y+a.h>b.y; }
+
+  function handleHits(attacker, defender){
+    if(!attacker.attack || attacker.attack.hit) return;
+    const box=attacker.attack.box();
+    if(rectsOverlap(box, defender.hurtbox)){
+      const hit = defender.receiveHit(attacker, attacker.attack.dmg, attacker.attack.push, attacker.attack.type==='heavy');
+      attacker.attack.hit=true;
+      // tiny screenshake
+      shake.t = 80; shake.mag = attacker.attack.type==='heavy'? 7:4;
+      if(hit){
+        // score & KO check
+        if(defender.hp<=0){
+          attacker.score += 1; endRound(attacker===p1?1:2);
+        }
+      }
+    }
+  }
+
+  // Camera shake
+  const shake={t:0, mag:0}
+  function applyShake(){
+    if(shake.t>0){
+      shake.t -= 16;
+      const dx = (Math.random()*2-1)*shake.mag;
+      const dy = (Math.random()*2-1)*shake.mag;
+      ctx.setTransform(1,0,0,1,dx,dy);
+    } else {
+      ctx.setTransform(1,0,0,1,0,0);
+    }
+  }
+
+  // ===== Rounds =====
+  function endRound(winnerId){
+    game.paused=true; game.winner=winnerId; beep(220,0.3,0.05); beep(330,0.2,0.05);
+    setTimeout(()=>{
+      // next round or reset match
+      game.round += 1; game.timer=60; ui.round.textContent=game.round;
+      p1.hp=p1.maxHP; p2.hp=p2.maxHP; p1.stamina=100; p2.stamina=100;
+      p1.x=W*0.3; p2.x=W*0.7; p1.vx=p2.vx=0; p1.vy=p2.vy=0; p1.onGround=p2.onGround=true; p1.attack=p2.attack=null;
+      ui.s1.textContent=p1.score; ui.s2.textContent=p2.score;
+      if(p1.score>=2 || p2.score>=2 || game.round>game.maxRounds){
+        // match over
+        game.round=1; p1.score=0; p2.score=0; ui.s1.textContent=0; ui.s2.textContent=0; ui.round.textContent=1;
+      }
+      game.paused=false; game.winner=null;
+    }, 800);
+  }
+
+  // ===== Draw Stage =====
+  function drawStage(){
+    // gradient sky already by CSS background of canvas; draw parallax lines and ground
+    // backdrop neon lines
+    ctx.save();
+    ctx.globalAlpha=0.25;
+    for(let i=0;i<10;i++){
+      ctx.strokeStyle = `hsl(${210+i*3} 60% 60%)`;
+      ctx.lineWidth = 2;
+      const y = 80+i*30;
+      ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke();
+    }
+    ctx.restore();
+
+    // ground
+    ctx.fillStyle='#0d1230'; ctx.fillRect(0,GROUND_Y+10, W, H-GROUND_Y-10);
+    // ground stripes
+    ctx.fillStyle='#182152';
+    for(let x=0; x<W; x+=40){ ctx.fillRect(x, GROUND_Y+10, 20, 6); }
+  }
+
+  // ===== Game Loop =====
+  function loop(now){
+    const rawdt = (now - game.last)/1000; game.last=now;
+    const dt = slowmo ? rawdt*0.35 : rawdt;
+    if(!game.paused){
+      // countdown
+      game.timer -= dt; if(game.timer<0){
+        game.timer=0; // decide by HP
+        const w = p1.hp>p2.hp ? 1 : p1.hp<p2.hp ? 2 : 0;
+        endRound(w||2); // tie -> give to p2 for variety (or handle as draw)
+      }
+
+      // update
+      const input1={
+        left:keys['ArrowLeft'], right:keys['ArrowRight'], up:keys['ArrowUp'], down:keys['ArrowDown'],
+        light:keys['KeyJ'], heavy:keys['KeyK'], block:keys['KeyI']
+      };
+      p1.update(dt, input1);
+      const input2 = think(dt);
+      p2.update(dt, input2);
+
+      // prevent overlap: simple push away
+      const dx=p2.x-p1.x; const overlap = (p1.w/2+p2.w/2) - Math.abs(dx);
+      if(overlap>0){ const dir=Math.sign(dx)||1; p1.x -= dir*overlap*0.5; p2.x += dir*overlap*0.5; }
+
+      // hits
+      handleHits(p1,p2); handleHits(p2,p1);
+    }
+
+    // draw
+    ctx.clearRect(0,0,W,H);
+    applyShake();
+    drawStage();
+    p1.draw(ctx); p2.draw(ctx);
+
+    // UI update
+    ui.hp1.style.width = (p1.hp/p1.maxHP*100).toFixed(1)+'%';
+    ui.hp2.style.width = (p2.hp/p2.maxHP*100).toFixed(1)+'%';
+    ui.st1.style.width = (p1.stamina)+'%';
+    ui.st2.style.width = (p2.stamina)+'%';
+    ui.timer.textContent = Math.ceil(game.timer);
+
+    requestAnimationFrame(loop);
+  }
+
+  // ===== Controls =====
+  document.getElementById('startBtn').onclick=()=>{ game.paused=!game.paused; if(!game.paused) audioCtx.resume(); };
+  document.getElementById('resetBtn').onclick=()=>{ resetMatch(); };
+  document.getElementById('aiBtn').onclick=()=>{ game.aiEnabled=!game.aiEnabled; };
+  document.getElementById('slowBtn').onclick=()=>{ slowmo=!slowmo; };
+  document.getElementById('hitboxBtn').onclick=()=>{ showHitboxes=!showHitboxes; };
+
+  addEventListener('keydown', e=>{
+    if(e.code==='KeyP'){ game.paused=!game.paused; if(!game.paused) audioCtx.resume(); }
+    if(e.code==='KeyR'){ resetMatch(); }
+    if(e.code==='KeyT'){ game.aiEnabled=!game.aiEnabled; }
+    if(e.code==='KeyL'){ slowmo=!slowmo; }
+    if(e.code==='KeyH'){ showHitboxes=!showHitboxes; }
+  });
+
+  function resetMatch(){
+    game.round=1; game.timer=60; p1.hp=p1.maxHP; p2.hp=p2.maxHP; p1.stamina=100; p2.stamina=100; p1.score=p2.score=0; ui.s1.textContent=0; ui.s2.textContent=0; ui.round.textContent=1; p1.x=W*0.3; p2.x=W*0.7; p1.vx=p2.vx=0; p1.vy=p2.vy=0; p1.onGround=p2.onGround=true; p1.attack=p2.attack=null; game.paused=false; game.winner=null; audioCtx.resume();
+  }
+
+  // Start
+  bindMobile();
+  requestAnimationFrame(t=>{ game.last=t; requestAnimationFrame(loop); });
+
+  // Resize (keep 16:9 area style only via CSS)
+  addEventListener('resize', ()=>{ /* CSS handles canvas scaling */ });
+
+  </script>
+</body>
+</html>
